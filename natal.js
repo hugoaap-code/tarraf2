@@ -46,6 +46,69 @@
     throw new Error('A verificação anti-robô falhou. Tente de novo.');
   }
 
+  /* ---------------- impressão digital do aparelho (16/12/2026) ----------------
+     Só sinais que NÃO mudam em aba anônima nem ao limpar o navegador (sem canvas/áudio, que o Safari e o Firefox
+     embaralham no modo privado). Vira um hash SHA-256; nada disso sai do navegador em texto. */
+  let aparelhoP = null;
+  function aparelho() {
+    if (aparelhoP) return aparelhoP;
+    aparelhoP = (async () => {
+      const n = navigator, s = screen || {}, partes = [];
+      partes.push(n.userAgent || '', n.platform || '', (n.languages || [n.language || '']).join(','), n.hardwareConcurrency || 0,
+        n.deviceMemory || 0, n.maxTouchPoints || 0, [s.width || 0, s.height || 0].sort((a, b) => a - b).join('x'), s.colorDepth || 0,
+        window.devicePixelRatio || 1);
+      try { partes.push(Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch (e) { partes.push(''); }
+      try {
+        const gl = document.createElement('canvas').getContext('webgl');
+        const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+        partes.push(gl ? [gl.getParameter(ext ? ext.UNMASKED_VENDOR_WEBGL : gl.VENDOR), gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER), gl.getParameter(gl.MAX_TEXTURE_SIZE)].join('|') : 'sem-webgl');
+      } catch (e) { partes.push('webgl-erro'); }
+      try {   // fontes instaladas: mede a largura de um texto em cada fonte (sem desenhar nada)
+        const ctx = document.createElement('canvas').getContext('2d'), txt = 'mmmmmmmmmmlli10OQ@#';
+        partes.push(['monospace', 'serif', 'sans-serif', 'Arial', 'Helvetica Neue', 'Roboto', 'Segoe UI', 'Times New Roman', 'Courier New',
+          'Georgia', 'Verdana', 'Noto Sans', 'Ubuntu', 'Calibri', 'Cambria', 'Menlo', 'SF Pro Text', 'Comic Sans MS']
+          .map(f => { ctx.font = `16px "${f}", monospace`; return Math.round(ctx.measureText(txt).width * 10); }).join(','));
+      } catch (e) { partes.push('fontes-erro'); }
+      const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('amjt2-natal|' + partes.join('§')));
+      return hexb(h);
+    })();
+    return aparelhoP;
+  }
+
+  /* ---------------- Cloudflare Turnstile (16/12/2026): só liga se a API mandar a chave do site ---------------- */
+  let tsCfg = null, tsWidget = null, tsPend = null;
+  async function turnstileToken() {
+    if (tsCfg === null) { try { tsCfg = (await api('/config')).turnstile || ''; } catch (e) { tsCfg = ''; } }
+    if (!tsCfg) return '';
+    if (!window.turnstile) {
+      await new Promise((ok, falha) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        sc.async = true; sc.onload = ok; sc.onerror = () => falha(new Error('Não foi possível carregar a verificação anti-robô. Tente de novo.'));
+        document.head.appendChild(sc);
+      });
+    }
+    let box = document.getElementById('nt-turnstile');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'nt-turnstile';
+      box.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999';
+      document.body.appendChild(box);
+    }
+    return new Promise((ok, falha) => {
+      tsPend = { ok, falha };
+      const fim = (fn, v) => { const p = tsPend; tsPend = null; if (p) p[fn](v); };
+      if (tsWidget === null) {
+        tsWidget = turnstile.render(box, {
+          sitekey: tsCfg, execution: 'execute', appearance: 'interaction-only', language: 'pt-br',
+          callback: t => fim('ok', t),
+          'error-callback': () => { fim('falha', new Error('A verificação anti-robô falhou. Tente de novo.')); return true; },
+          'expired-callback': () => {},
+        });
+      } else turnstile.reset(tsWidget);
+      turnstile.execute(tsWidget);
+    });
+  }
+
   /* ---------------- visitante (sem cadastro) ---------------- */
   const VK = 'amjt2_natal_vis';
   let VIS = '';
@@ -215,7 +278,8 @@ ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</
       if (btn) { btn.disabled = true; }
       try {
         if (S.aberto) msg('Verificando que você não é um robô…'); else info.textContent = 'Verificando que você não é um robô…';
-        const j = await api('/votar', { id, visitante: VIS, solucao: await solucao() });
+        const [sol, apar, ts] = await Promise.all([solucao(), aparelho(), turnstileToken()]);
+        const j = await api('/votar', { id, visitante: VIS, solucao: sol, aparelho: apar, turnstile: ts });
         S.meu = j.meus_votos_hoje || {};
         const x = S.itens.find(y => y.id === id); if (x) x.votos = j.votos;
         render(); if (S.aberto === id) preencher(x);
