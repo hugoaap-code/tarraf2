@@ -33,6 +33,19 @@
     return j;
   }
 
+  /* ---------------- anti-robô do voto (prova de trabalho, 16/12/2026) ---------------- */
+  const hexb = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+  async function solucao() {
+    if (!(window.crypto && crypto.subtle)) throw new Error('Seu navegador não fez a verificação anti-robô. Atualize o navegador.');
+    const d = await api('/desafio'), enc = new TextEncoder();
+    for (let n = 0; n <= d.maxnumber; n += 400) {
+      const lote = [];
+      for (let k = n; k < n + 400 && k <= d.maxnumber; k++) lote.push(crypto.subtle.digest('SHA-256', enc.encode(d.salt + k)).then(h => [k, h]));
+      for (const [k, h] of await Promise.all(lote)) if (hexb(h) === d.challenge) return { challenge: d.challenge, salt: d.salt, signature: d.signature, number: k };
+    }
+    throw new Error('A verificação anti-robô falhou. Tente de novo.');
+  }
+
   /* ---------------- visitante (sem cadastro) ---------------- */
   const VK = 'amjt2_natal_vis';
   let VIS = '';
@@ -201,7 +214,8 @@ ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</
       if (alvo && meus().includes(id)) return desvotar(id, btn);
       if (btn) { btn.disabled = true; }
       try {
-        const j = await api('/votar', { id, visitante: VIS });
+        if (S.aberto) msg('Verificando que você não é um robô…'); else info.textContent = 'Verificando que você não é um robô…';
+        const j = await api('/votar', { id, visitante: VIS, solucao: await solucao() });
         S.meu = j.meus_votos_hoje || {};
         const x = S.itens.find(y => y.id === id); if (x) x.votos = j.votos;
         render(); if (S.aberto === id) preencher(x);
