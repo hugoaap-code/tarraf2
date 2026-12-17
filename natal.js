@@ -183,6 +183,19 @@
       }
     }
 
+    /* Mensagem do voto logo abaixo dos botões do card (Hugo, 17/12/2026): antes ia para o topo da lista, longe da vista.
+       Fica guardada em S.nota para sobreviver a um render() (voto, curtida, ordem). */
+    const notaHtml = n => `<p class="nt-card-msg${n.err ? ' err' : ''}" role="status" aria-live="polite">${esc(n.t)}</p>`;
+    function nota(id, t, err) {
+      S.nota = t ? { id, t, err: !!err } : null;
+      $$('.nt-card-msg', grid).forEach(p => p.remove());
+      if (!S.nota) return;
+      const a = $(`.nt-card[data-id="${id}"] .nt-actions`, grid); if (!a) return;
+      a.insertAdjacentHTML('afterend', notaHtml(S.nota));
+      const p = a.nextElementSibling;
+      if (p && p.scrollIntoView) p.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
     function card(x, rank) {
       const v = voteLabel(x, true);
       const showRank = S.sort === 'votos' && x.votos > 0;
@@ -198,7 +211,7 @@
 ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</div>
 <div class="nt-body"><h3>${esc(nomeDe(x))}</h3><p class="nt-who">${IC.pin}<span>${esc(x.nome)} · ${esc(x.rua)}</span></p>
 <div class="nt-stats"><span>${IC.heart}<b data-v>${x.votos}</b> ${x.votos === 1 ? 'voto' : 'votos'}</span><span>${IC.chat}<b>${x.comentarios}</b></span></div>
-<div class="nt-actions"><button type="button" class="btn btn-sun ${v.cls || ''}" data-vote="${x.id}"${v.dis ? ' disabled' : ''}${v.tip ? ` title="${v.tip}" aria-label="${v.tip}"` : ''}>${v.t}</button>${likeBtn(x)}<button type="button" class="btn btn-line" data-open="${x.id}">${IC.chat} Comentar</button></div></div></article>`;
+<div class="nt-actions"><button type="button" class="btn btn-sun ${v.cls || ''}" data-vote="${x.id}"${v.dis ? ' disabled' : ''}${v.tip ? ` title="${v.tip}" aria-label="${v.tip}"` : ''}>${v.t}</button>${likeBtn(x)}<button type="button" class="btn btn-line" data-open="${x.id}">${IC.chat} Comentar</button></div>${S.nota && S.nota.id === x.id ? notaHtml(S.nota) : ''}</div></article>`;
     }
 
     /* Curtida (Hugo, 14/11/2026): livre, separada do voto, 1 por visitante em cada decoração; tocar de novo desfaz.
@@ -220,7 +233,7 @@ ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</
         x.curtidas = j.curtidas; j.curti ? S.curti.add(id) : S.curti.delete(id);
       } catch (e) {
         x.curtidas = antes.n; antes.eu ? S.curti.add(id) : S.curti.delete(id);
-        if (S.aberto) msg(e.message, true); else info.textContent = e.message;
+        if (S.aberto) msg(e.message, true); else nota(id, e.message, true);
       }
       curtindo.delete(id);
       render(); if (S.aberto === id) preencher(x);
@@ -277,7 +290,7 @@ ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</
       if (alvo && meus().includes(id)) return desvotar(id, btn);
       if (btn) { btn.disabled = true; }
       try {
-        if (S.aberto) msg('Verificando que você não é um robô…'); else info.textContent = 'Verificando que você não é um robô…';
+        if (S.aberto) msg('Verificando que você não é um robô…'); else nota(id, 'Verificando que você não é um robô…');
         const [sol, apar, ts] = await Promise.all([solucao(), aparelho(), turnstileToken()]);
         const j = await api('/votar', { id, visitante: VIS, solucao: sol, aparelho: apar, turnstile: ts });
         S.meu = j.meus_votos_hoje || {};
@@ -287,10 +300,11 @@ ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</
         const r = restam();
         const resto = r ? `Você ainda tem ${r} ${votoPal(r)} hoje.` : `Você usou seus ${porDia()} votos de hoje.`;
         msg(S.aberto ? `Voto registrado! ${resto} Mudou de ideia? Toque em “Seu voto” para tirar.` : '');
-        if (!S.aberto) info.innerHTML = `Voto registrado em <b>${esc(nomeDe(x))}</b>! ${esc(resto)} Mudou de ideia? Toque em “Seu voto” para tirar.`;
+        if (!S.aberto) nota(id, `Voto registrado! ${resto} Mudou de ideia? Toque em “Seu voto” para tirar.`);
       } catch (e) {
         if (e.data && e.data.meus_votos_hoje) { S.meu = e.data.meus_votos_hoje; render(); if (S.aberto) preencher(S.itens.find(y => y.id === S.aberto)); }
-        if (S.aberto) msg(e.message, true); else { info.textContent = e.message; if (btn) btn.disabled = false; }
+        if (S.aberto) msg(e.message, true); else nota(id, e.message, true);
+        if (btn) btn.disabled = false;   // dá para tentar de novo depois da espera sem fechar o detalhe
       }
     }
 
@@ -303,10 +317,10 @@ ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</
         const x = S.itens.find(y => y.id === id); if (x) x.votos = j.votos;
         render(); if (S.aberto === id) preencher(x);
         const r = restam(), resto = `Você tem ${r} ${votoPal(r)} para usar hoje.`;
-        if (S.aberto) msg(`Voto retirado. ${resto}`); else info.innerHTML = `Voto retirado de <b>${esc(nomeDe(x))}</b>. ${esc(resto)}`;
+        if (S.aberto) msg(`Voto retirado. ${resto}`); else nota(id, `Voto retirado. ${resto}`);
       } catch (e) {
         if (e.data && e.data.meus_votos_hoje) { S.meu = e.data.meus_votos_hoje; render(); if (S.aberto) preencher(S.itens.find(y => y.id === S.aberto)); }
-        if (S.aberto) msg(e.message, true); else { info.textContent = e.message; if (btn) btn.disabled = false; }
+        if (S.aberto) msg(e.message, true); else { nota(id, e.message, true); if (btn) btn.disabled = false; }
       }
     }
 
@@ -324,7 +338,10 @@ ${showRank ? `<span class="nt-rank${medal}">${lugar(rank)}</span>` : ''}${nav}</
 
     /* ---------- detalhe ---------- */
     const dlg = $('#nt-dialog'), dImg = $('#nt-d-img'), dThumbs = $('#nt-d-thumbs'), dMsg = $('#nt-d-msg');
-    const msg = (t, err) => { dMsg.textContent = t || ''; dMsg.className = 'nt-d-msg' + (err ? ' err' : ''); };
+    const msg = (t, err) => {
+      dMsg.textContent = t || ''; dMsg.className = 'nt-d-msg' + (err ? ' err' : '');
+      if (t && dMsg.scrollIntoView) dMsg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });   // logo abaixo do Votar
+    };
     function foto(i) {
       const x = S.itens.find(y => y.id === S.aberto); if (!x) return;
       const n = x.fotos.length; S.foto = (i + n) % n;

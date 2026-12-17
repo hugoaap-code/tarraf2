@@ -131,6 +131,10 @@
 .nt-d-actions .btn{min-height:46px;padding:0 18px;font-size:15px;gap:6px}
 .nt-d-msg{min-height:20px;font-weight:600;color:var(--forest-2)}
 .nt-d-msg.err{color:#b4421b}
+/* mensagem do voto logo abaixo dos botões do card (17/12/2026) */
+.nt-card-msg{margin:10px 0 0;padding:8px 10px;border-radius:10px;background:#e3f1e7;font-size:.92rem;font-weight:600;line-height:1.35;color:var(--forest-2)}
+.nt-card-msg.err{background:#fbe9e4;color:#b4421b}
+.nt-card-msg,.nt-d-msg{scroll-margin:24px 0 96px}
 .nt-d-h{font:800 20px/1.2 var(--display);margin-top:6px}
 .nt-cform{display:grid;gap:10px;padding:16px;border-radius:20px;background:#fff;box-shadow:var(--shadow)}
 .nt-cform .btn{min-height:44px;justify-self:start}
